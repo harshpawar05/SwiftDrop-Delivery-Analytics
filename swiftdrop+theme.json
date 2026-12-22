@@ -1,0 +1,16 @@
+{
+  "name": "SwiftDrop Mumbai",
+  "dataColors": ["#16A34A", "#E23744", "#2563EB", "#F59E0B", "#111827", "#6B7280"],
+  "background": "#F3F4F6",
+  "foreground": "#111827",
+  "tableAccent": "#E23744",
+  "visualStyles": {
+    "*": {
+      "*": {
+        "background": [{ "color": { "solid": { "color": "#FFFFFF" } }, "transparency": 0 }],
+        "border": [{ "show": true, "color": { "solid": { "color": "#E5E7EB" } }, "radius": 10 }],
+        "dropShadow": [{ "show": true, "color": { "solid": { "color": "#111827" } }, "position": "Outer", "preset": "BottomRight" }]
+      }
+    }
+  }
+}

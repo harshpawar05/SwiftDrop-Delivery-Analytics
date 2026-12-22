@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SwiftDrop Mumbai — Last-Mile Operations Dashboard</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              red: '#E23744',
+              slate: '#0F172A',
+              green: '#16A34A',
+              amber: '#F59E0B',
+              blue: '#2563EB',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #F3F4F6;
+      color: #111827;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .dashboard-card {
+      background: #FFFFFF;
+      border: 1px solid #E5E7EB;
+      border-radius: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      transition: box-shadow 0.2s ease, transform 0.2s ease;
+    }
+    .dashboard-card:hover {
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
+    }
+    .map-bubble {
+      cursor: pointer;
+      transition: transform 0.2s ease, stroke-width 0.2s ease, filter 0.2s ease;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .map-bubble:hover {
+      transform: scale(1.12);
+      filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.25));
+    }
+    .map-bubble.active-zone {
+      stroke: #0F172A;
+      stroke-width: 3.5;
+      filter: drop-shadow(0 0 10px rgba(226, 55, 68, 0.45));
+    }
+    .pulse-ring {
+      animation: pulseRing 2.2s infinite ease-out;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.65; }
+      100% { transform: scale(1.55); opacity: 0; }
+    }
+    /* Custom scrollbar for clean look */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    .chart-wrapper {
+      position: relative;
+      width: 100%;
+      height: 290px;
+    }
+    @media (max-width: 640px) {
+      .chart-wrapper {
+        height: 250px;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-12">
+
+  <!-- Main Container -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 space-y-5">
+
+    <!-- TOP DARK SLATE HEADER BANNER -->
+    <header class="bg-[#0F172A] text-white rounded-2xl shadow-lg px-5 py-4 sm:px-7 sm:py-5 border border-slate-800">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <!-- Brand & Title -->
+        <div class="flex items-start sm:items-center gap-4">
+          <div class="w-12 h-12 rounded-xl bg-[#E23744] flex items-center justify-center shadow-md shadow-red-900/30 shrink-0">
+            <i class="fa-solid fa-bolt text-white text-xl"></i>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight leading-snug">
+              SwiftDrop Mumbai — <span class="text-red-400">Last-Mile Operations Dashboard</span>
+            </h1>
+            <p class="text-slate-300 text-xs sm:text-sm mt-0.5 font-medium">
+              Order Volume, Cancellation Hotspots &amp; Delay Root-Cause Analysis
+            </p>
+          </div>
+        </div>
+
+        <!-- Interactive Filters -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
+          <!-- Zone Filter -->
+          <div class="relative">
+            <label for="zoneFilter" class="sr-only">Filter by Zone</label>
+            <div class="flex items-center bg-slate-800/90 border border-slate-700 rounded-xl px-3 py-2 focus-within:border-[#E23744] transition">
+              <i class="fa-solid fa-location-dot text-[#E23744] text-sm mr-2"></i>
+              <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mr-2">Zone:</span>
+              <select id="zoneFilter" class="bg-transparent text-white text-xs sm:text-sm font-semibold focus:outline-none cursor-pointer pr-2">
+                <option value="All Mumbai" class="bg-slate-900">All Mumbai</option>
+                <option value="Mira Road" class="bg-slate-900">Mira Road</option>
+                <option value="Borivali" class="bg-slate-900">Borivali</option>
+                <option value="Andheri" class="bg-slate-900">Andheri</option>
+                <option value="Bandra" class="bg-slate-900">Bandra</option>
+                <option value="Thane" class="bg-slate-900">Thane</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Time Slot Filter -->
+          <div class="relative">
+            <label for="slotFilter" class="sr-only">Filter by Time Slot</label>
+            <div class="flex items-center bg-slate-800/90 border border-slate-700 rounded-xl px-3 py-2 focus-within:border-[#E23744] transition">
+              <i class="fa-regular fa-clock text-[#F59E0B] text-sm mr-2"></i>
+              <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mr-2">Slot:</span>
+              <select id="slotFilter" class="bg-transparent text-white text-xs sm:text-sm font-semibold focus:outline-none cursor-pointer pr-2">
+                <option value="All Slots" class="bg-slate-900">All Slots</option>
+                <option value="Morning (9am-12pm)" class="bg-slate-900">Morning (9am-12pm)</option>
+                <option value="Lunch Peak (12pm-2pm)" class="bg-slate-900">Lunch Peak (12pm-2pm)</option>
+                <option value="Afternoon (2pm-6pm)" class="bg-slate-900">Afternoon (2pm-6pm)</option>
+                <option value="Dinner Peak (7pm-10pm)" class="bg-slate-900">Dinner Peak (7pm-10pm)</option>
+                <option value="Late Night (10pm-12am)" class="bg-slate-900">Late Night (10pm-12am)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Reset Button -->
+          <button id="resetBtn" title="Reset filters" class="hidden sm:inline-flex items-center justify-center px-3 py-2 rounded-xl bg-slate-800 hover:bg-[#E23744] border border-slate-700 hover:border-[#E23744] text-slate-200 hover:text-white text-xs font-semibold transition cursor-pointer">
+            <i class="fa-solid fa-rotate-left mr-1.5"></i>Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Zone Pill Bar -->
+      <div class="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
+        <span class="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mr-1">Quick Hubs:</span>
+        <div id="zonePills" class="flex flex-wrap gap-1.5"></div>
+      </div>
+    </header>
+
+    <!-- TOP ROW: 4 KPI CARDS -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- KPI 1: Total Orders -->
+      <div class="dashboard-card p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Orders</span>
+          <span class="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center text-sm">
+            <i class="fa-solid fa-box-open"></i>
+          </span>
+        </div>
+        <div class="mt-3">
+          <div id="kpiOrders" class="text-3xl font-extrabold text-[#111827] tracking-tight">5,000</div>
+          <div class="mt-1.5 flex items-center gap-2">
+            <span id="kpiOrdersSub" class="text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">100.0% of network</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 2: Cancellation Rate % -->
+      <div class="dashboard-card p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cancellation Rate %</span>
+          <span class="w-8 h-8 rounded-lg bg-red-50 text-[#E23744] flex items-center justify-center text-sm">
+            <i class="fa-solid fa-circle-xmark"></i>
+          </span>
+        </div>
+        <div class="mt-3">
+          <div id="kpiCancelRate" class="text-3xl font-extrabold text-[#E23744] tracking-tight">11.4%</div>
+          <div class="mt-1.5 flex items-center gap-2">
+            <span class="text-xs font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded-full">
+              <i class="fa-solid fa-triangle-exclamation mr-1"></i>Target: &lt; 4.0%
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 3: Avg Delivered Time -->
+      <div class="dashboard-card p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Avg Delivered Time</span>
+          <span class="w-8 h-8 rounded-lg bg-amber-50 text-[#F59E0B] flex items-center justify-center text-sm">
+            <i class="fa-solid fa-stopwatch"></i>
+          </span>
+        </div>
+        <div class="mt-3">
+          <div id="kpiAvgTime" class="text-3xl font-extrabold text-[#F59E0B] tracking-tight">36.8 <span class="text-lg font-bold">min</span></div>
+          <div class="mt-1.5 flex items-center gap-2">
+            <span id="kpiAvgTimeBadge" class="text-xs font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full">SLA: 35.0 min</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 4: Lost GMV -->
+      <div class="dashboard-card p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Lost GMV (₹)</span>
+          <span class="w-8 h-8 rounded-lg bg-red-50 text-[#E23744] flex items-center justify-center text-sm">
+            <i class="fa-solid fa-indian-rupee-sign"></i>
+          </span>
+        </div>
+        <div class="mt-3">
+          <div id="kpiLostGmv" class="text-3xl font-extrabold text-[#E23744] tracking-tight">₹1,84,250</div>
+          <div class="mt-1.5 flex items-center gap-2">
+            <span id="kpiCancelledCount" class="text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">570 cancelled orders</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MIDDLE ROW: MUMBAI HUB MAP + TIME-SLOT BOTTLENECK CHART -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Left: Interactive Mumbai Hub Map -->
+      <div class="dashboard-card p-5 lg:col-span-5 flex flex-col">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-[#111827] uppercase tracking-wide">
+              Mumbai Hub Map
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Click any hub bubble to filter the dashboard • Size = Volume</p>
+          </div>
+          <div class="flex items-center gap-2 text-[10px] font-semibold text-slate-600 shrink-0">
+            <span class="inline-flex items-center"><span class="w-2.5 h-2.5 rounded-full bg-[#16A34A] mr-1"></span>Low</span>
+            <span class="inline-flex items-center"><span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B] mr-1"></span>Med</span>
+            <span class="inline-flex items-center"><span class="w-2.5 h-2.5 rounded-full bg-[#E23744] mr-1"></span>High</span>
+          </div>
+        </div>
+
+        <!-- Interactive SVG Map Container -->
+        <div class="relative flex-1 bg-slate-50 border border-slate-200/80 rounded-xl overflow-hidden min-h-[290px]">
+          <svg id="mumbaiMap" viewBox="0 0 420 340" class="w-full h-full select-none" aria-label="Interactive Mumbai Delivery Hub Map">
+            <defs>
+              <pattern id="mapGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+                <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#E2E8F0" stroke-width="0.7" />
+              </pattern>
+            </defs>
+            <!-- Ocean background -->
+            <rect width="420" height="340" fill="#EBF4FB" />
+            <rect width="420" height="340" fill="url(#mapGrid)" opacity="0.5" />
+
+            <!-- Stylized Mumbai & Thane Landmass -->
+            <path d="M 155 15 L 250 15 L 285 60 L 320 95 L 330 140 L 295 165 L 255 190 L 235 235 L 205 275 L 180 315 L 150 322 L 138 295 L 145 255 L 140 215 L 130 175 L 122 130 L 128 85 L 138 45 Z"
+                  fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.8" />
+            <!-- Thane Creek / East Coast accent -->
+            <path d="M 285 60 L 355 55 L 395 110 L 390 190 L 330 220 L 295 165 Z"
+                  fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5" />
+
+            <!-- Major Highway Lines (WEH & EEH) -->
+            <path d="M 162 42 Q 168 120 176 205 Q 178 250 170 292" fill="none" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="5,4" />
+            <path d="M 278 125 Q 238 175 192 225" fill="none" stroke="#CBD5E1" stroke-width="1.6" stroke-dasharray="4,4" />
+
+            <!-- Subtle Geography Labels -->
+            <text x="48" y="190" fill="#64748B" font-size="11" font-weight="600" opacity="0.65" letter-spacing="1.5">ARABIAN</text>
+            <text x="60" y="205" fill="#64748B" font-size="11" font-weight="600" opacity="0.65" letter-spacing="1.5">SEA</text>
+            <text x="200" y="30" fill="#94A3B8" font-size="9" font-weight="700" letter-spacing="1">NORTH MUMBAI</text>
+            <text x="310" y="180" fill="#94A3B8" font-size="9" font-weight="700" letter-spacing="0.8">NAVI</text>
+            <text x="302" y="192" fill="#94A3B8" font-size="9" font-weight="700" letter-spacing="0.8">MUMBAI</text>
+
+            <!-- Hub Bubbles Layer (rendered by JS) -->
+            <g id="mapBubblesLayer"></g>
+          </svg>
+
+          <!-- Floating Tooltip -->
+          <div id="mapTooltip" class="hidden absolute z-20 pointer-events-none bg-[#0F172A] text-white rounded-xl p-3 shadow-xl border border-slate-700 text-xs w-52">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-1.5 mb-2">
+              <span id="ttZone" class="font-bold text-sm">Andheri</span>
+              <span id="ttRiskBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-500/20 text-red-300">High Risk</span>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between"><span class="text-slate-400">Orders:</span><span id="ttOrders" class="font-semibold">1,250</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Cancel Rate:</span><span id="ttCancel" class="font-semibold text-red-400">13.8%</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Avg Time:</span><span id="ttTime" class="font-semibold text-amber-400">39.2 min</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Lost GMV:</span><span id="ttGmv" class="font-semibold text-red-400">₹54,100</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Time-Slot Bottleneck Analysis (Stacked Bar Chart) -->
+      <div class="dashboard-card p-5 lg:col-span-7 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-[#111827] uppercase tracking-wide">
+              Time-Slot Bottleneck Analysis (Minutes)
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Average time breakdown: Merchant Prep vs. Rider Wait vs. Transit</p>
+          </div>
+          <span id="slotChartBadge" class="self-start text-[11px] font-semibold text-[#0F172A] bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200">
+            All Mumbai
+          </span>
+        </div>
+        <div class="chart-wrapper flex-1">
+          <canvas id="bottleneckChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- BOTTOM ROW: CANCELLATION REASONS + PAYMENT MIX -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Left: Cancellation Reasons Breakdown (Horizontal Bar Chart) -->
+      <div class="dashboard-card p-5 lg:col-span-7 flex flex-col">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-[#111827] uppercase tracking-wide">
+              Cancellation Reasons Breakdown
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Primary root causes driving cancelled orders in selected scope</p>
+          </div>
+          <span id="cancelChartTotal" class="text-[11px] font-bold text-[#E23744] bg-red-50 px-2.5 py-1 rounded-full">
+            570 Orders
+          </span>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="cancelReasonsChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Right: Payment Mix & Revenue Risk (Donut Chart with Center Total GMV) -->
+      <div class="dashboard-card p-5 lg:col-span-5 flex flex-col">
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-[#111827] uppercase tracking-wide">
+              Payment Mix &amp; Revenue Risk
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Gross Merchandise Value (GMV) share by payment mode</p>
+          </div>
+        </div>
+        <div class="relative chart-wrapper flex items-center justify-center">
+          <canvas id="paymentChart"></canvas>
+          <!-- Center Label inside Donut -->
+          <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-7">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total GMV</span>
+            <span id="donutTotalGmv" class="text-xl sm:text-2xl font-extrabold text-[#111827]">₹16.16L</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACTIONABLE OPERATIONAL SOLUTIONS -->
+    <section class="dashboard-card p-5 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+        <div>
+          <h2 class="text-base sm:text-lg font-extrabold text-[#111827] flex items-center gap-2">
+            <span class="w-7 h-7 rounded-lg bg-[#E23744] text-white inline-flex items-center justify-center text-xs">
+              <i class="fa-solid fa-lightbulb"></i>
+            </span>
+            Actionable Operational Solutions
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+            Targeted interventions to cut cancellations from <strong class="text-[#E23744]">11.4% → &lt;4.5%</strong> and bring avg ETA under <strong class="text-[#16A34A]">35 min</strong>.
+          </p>
+        </div>
+        <span class="self-start text-[11px] font-bold uppercase tracking-wider text-[#16A34A] bg-green-50 border border-green-200 px-3 py-1 rounded-full">
+          Projected Recovery: ₹1.1L+ / cycle
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Solution 1 -->
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 hover:border-red-300 transition">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="w-9 h-9 rounded-lg bg-red-100 text-[#E23744] flex items-center justify-center">
+              <i class="fa-solid fa-motorcycle"></i>
+            </span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#E23744] bg-red-50 px-2 py-0.5 rounded-full">Priority 1</span>
+          </div>
+          <h3 class="font-bold text-sm text-[#111827]">Dinner Peak Rider Surge Incentives</h3>
+          <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+            Pre-position 18–22% more riders in <strong>Andheri</strong>, <strong>Bandra</strong>, and <strong>Mira Road</strong> during <strong>7pm–10pm</strong> with tiered drop-bonus incentives to slash long assignment waits.
+          </p>
+          <div class="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between text-[11px] font-semibold">
+            <span class="text-slate-500">Est. Impact</span>
+            <span class="text-[#16A34A]">-35% Rider Wait</span>
+          </div>
+        </div>
+
+        <!-- Solution 2 -->
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 hover:border-amber-300 transition">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="w-9 h-9 rounded-lg bg-amber-100 text-[#F59E0B] flex items-center justify-center">
+              <i class="fa-solid fa-shield-halved"></i>
+            </span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full">Priority 2</span>
+          </div>
+          <h3 class="font-bold text-sm text-[#111827]">Automated COD Verification</h3>
+          <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+            Trigger instant WhatsApp/IVR confirmation for first-time or high-value <strong>Cash on Delivery</strong> orders (&gt;₹400) before kitchen dispatch, and nudge users toward <strong>UPI</strong> with ₹15 cashback.
+          </p>
+          <div class="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between text-[11px] font-semibold">
+            <span class="text-slate-500">Est. Impact</span>
+            <span class="text-[#16A34A]">-42% COD Cancels</span>
+          </div>
+        </div>
+
+        <!-- Solution 3 -->
+        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 hover:border-green-300 transition">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="w-9 h-9 rounded-lg bg-green-100 text-[#16A34A] flex items-center justify-center">
+              <i class="fa-solid fa-kitchen-set"></i>
+            </span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#16A34A] bg-green-50 px-2 py-0.5 rounded-full">Priority 3</span>
+          </div>
+          <h3 class="font-bold text-sm text-[#111827]">Smart Prep-Time Buffer Alerts</h3>
+          <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+            Auto-sync merchant POS load to delay rider dispatch by 4–6 minutes when kitchen queues spike, eliminating idle rider wait times and reducing late-ETA customer drop-offs.
+          </p>
+          <div class="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between text-[11px] font-semibold">
+            <span class="text-slate-500">Est. Impact</span>
+            <span class="text-[#16A34A]">-4.2 min Avg ETA</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="text-center text-xs text-slate-500 pt-2">
+      SwiftDrop Mumbai • Hyperlocal Delivery Data Analytics Case Study &nbsp;|&nbsp; Built with Tailwind CSS &amp; Chart.js
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. REALISTIC, COHERENT DATASET (BASELINE: 5,000 ORDERS, 11.4% CANCEL, 36.8m, ₹1,84,250 LOST GMV)
+    // =========================================================================
+    const ZONES = ["Mira Road", "Borivali", "Andheri", "Bandra", "Thane"];
+    const SLOTS = [
+      "Morning (9am-12pm)",
+      "Lunch Peak (12pm-2pm)",
+      "Afternoon (2pm-6pm)",
+      "Dinner Peak (7pm-10pm)",
+      "Late Night (10pm-12am)"
+    ];
+    const SLOT_SHORT_LABELS = [
+      "Morning\n(9-12)",
+      "Lunch Peak\n(12-2)",
+      "Afternoon\n(2-6)",
+      "Dinner Peak\n(7-10)",
+      "Late Night\n(10-12)"
+    ];
+
+    // Map coordinates on our stylized Mumbai SVG (viewBox 0 0 420 340)
+    const ZONE_COORDS = {
+      "Mira Road": { cx: 162, cy: 62,  labelX: 196, labelY: 66,  align: "start" },
+      "Borivali":  { cx: 162, cy: 118, labelX: 198, labelY: 122, align: "start" },
+      "Thane":     { cx: 282, cy: 128, labelX: 316, labelY: 132, align: "start" },
+      "Andheri":   { cx: 170, cy: 205, labelX: 212, labelY: 209, align: "start" },
+      "Bandra":    { cx: 165, cy: 268, labelX: 200, labelY: 272, align: "start" }
+    };
+
+    // Detailed zone-level baseline properties
+    // Sums to exactly 5,000 orders across All Mumbai
+    const ZONE_PROFILES = {
+      "Andheri":   { orders: 1350, cancelRate: 0.132, prep: 13.4, wait: 10.2, transit: 15.8, aov: 332 },
+      "Bandra":    { orders: 950,  cancelRate: 0.128, prep: 13.0, wait: 9.8,  transit: 15.2, aov: 356 },
+      "Thane":     { orders: 1050, cancelRate: 0.105, prep: 11.8, wait: 8.6,  transit: 14.8, aov: 318 },
+      "Borivali":  { orders: 850,  cancelRate: 0.098, prep: 11.5, wait: 8.1,  transit: 14.1, aov: 305 },
+      "Mira Road": { orders: 800,  cancelRate: 0.095, prep: 11.2, wait: 7.9,  transit: 13.8, aov: 298 }
+    };
+
+    // Time slot weights & multipliers (sum of weights = 1.0)
+    const SLOT_PROFILES = {
+      "Morning (9am-12pm)":     { weight: 0.14, cancelMult: 0.72, prepMult: 0.85, waitMult: 0.72, transitMult: 0.82 },
+      "Lunch Peak (12pm-2pm)":  { weight: 0.24, cancelMult: 1.05, prepMult: 1.08, waitMult: 1.04, transitMult: 1.05 },
+      "Afternoon (2pm-6pm)":    { weight: 0.17, cancelMult: 0.80, prepMult: 0.90, waitMult: 0.82, transitMult: 0.88 },
+      "Dinner Peak (7pm-10pm)": { weight: 0.32, cancelMult: 1.32, prepMult: 1.18, waitMult: 1.30, transitMult: 1.18 },
+      "Late Night (10pm-12am)": { weight: 0.13, cancelMult: 0.78, prepMult: 0.82, waitMult: 0.80, transitMult: 0.78 }
+    };
+
+    // Generate exact zone x slot records
+    const RECORDS = [];
+    ZONES.forEach(zone => {
+      const z = ZONE_PROFILES[zone];
+      SLOTS.forEach(slot => {
+        const s = SLOT_PROFILES[slot];
+        const orders = Math.round(z.orders * s.weight);
+        const rawCancelRate = Math.min(0.22, Math.max(0.05, z.cancelRate * s.cancelMult));
+        const cancelled = Math.round(orders * rawCancelRate);
+        const prep = +(z.prep * s.prepMult).toFixed(1);
+        const wait = +(z.wait * s.waitMult).toFixed(1);
+        const transit = +(z.transit * s.transitMult).toFixed(1);
+        const totalTime = +(prep + wait + transit).toFixed(1);
+        const gmv = Math.round(orders * z.aov);
+        const lostGmv = Math.round(cancelled * z.aov);
+
+        RECORDS.push({
+          zone,
+          slot,
+          orders,
+          cancelled,
+          prep,
+          wait,
+          transit,
+          totalTime,
+          gmv,
+          lostGmv
+        });
+      });
+    });
+
+    // Helper: Currency formatting in INR
+    function formatINR(num) {
+      return "₹" + Math.round(num).toLocaleString("en-IN");
+    }
+
+    function formatCompactINR(num) {
+      if (num >= 100000) return "₹" + (num / 100000).toFixed(2) + "L";
+      if (num >= 1000) return "₹" + (num / 1000).toFixed(1) + "K";
+      return "₹" + Math.round(num);
+    }
+
+    // Risk classification helper
+    function getRiskInfo(cancelRatePct) {
+      if (cancelRatePct >= 12.0) return { color: "#E23744", label: "High Risk", badgeBg: "bg-red-500/20", badgeText: "text-red-300" };
+      if (cancelRatePct >= 10.0) return { color: "#F59E0B", label: "Medium Risk", badgeBg: "bg-amber-500/20", badgeText: "text-amber-300" };
+      return { color: "#16A34A", label: "Low Risk", badgeBg: "bg-green-500/20", badgeText: "text-green-300" };
+    }
+
+    // State
+    let selectedZone = "All Mumbai";
+    let selectedSlot = "All Slots";
+
+    // DOM references
+    const zoneFilter = document.getElementById("zoneFilter");
+    const slotFilter = document.getElementById("slotFilter");
+    const resetBtn = document.getElementById("resetBtn");
+    const zonePillsContainer = document.getElementById("zonePills");
+
+    // Chart instances
+    let bottleneckChart, cancelReasonsChart, paymentChart;
+
+    // =========================================================================
+    // 2. INITIALIZE CHARTS
+    // =========================================================================
+    function initCharts() {
+      Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+      Chart.defaults.color = "#475569";
+
+      // 1) Stacked Bar Chart: Time-Slot Bottleneck Analysis
+      const ctxBottle = document.getElementById("bottleneckChart").getContext("2d");
+      bottleneckChart = new Chart(ctxBottle, {
+        type: "bar",
+        data: {
+          labels: SLOT_SHORT_LABELS.map(l => l.split("\n")),
+          datasets: [
+            { label: "Merchant Prep", data: [], backgroundColor: "#16A34A", borderRadius: 4, barPercentage: 0.65 },
+            { label: "Rider Assignment Wait", data: [], backgroundColor: "#E23744", borderRadius: 4, barPercentage: 0.65 },
+            { label: "Transit / Traffic", data: [], backgroundColor: "#2563EB", borderRadius: 4, barPercentage: 0.65 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: {
+              position: "top",
+              align: "end",
+              labels: { usePointStyle: true, pointStyle: "circle", boxWidth: 8, font: { size: 11, weight: "600" } }
+            },
+            tooltip: {
+              backgroundColor: "#0F172A",
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                afterBody: (items) => {
+                  const total = items.reduce((sum, i) => sum + i.parsed.y, 0);
+                  return `\nTotal Avg ETA: ${total.toFixed(1)} min`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11, weight: "600" } } },
+            y: {
+              stacked: true,
+              beginAtZero: true,
+              grid: { color: "#E5E7EB" },
+              title: { display: true, text: "Minutes", font: { size: 11, weight: "600" } }
+            }
+          }
+        }
+      });
+
+      // 2) Horizontal Bar Chart: Cancellation Reasons Breakdown
+      const ctxCancel = document.getElementById("cancelReasonsChart").getContext("2d");
+      cancelReasonsChart = new Chart(ctxCancel, {
+        type: "bar",
+        data: {
+          labels: ["Long Rider Assign Wait", "COD / Customer Unavailable", "High Prep / ETA Delay"],
+          datasets: [{
+            label: "Cancelled Orders",
+            data: [],
+            backgroundColor: ["#E23744", "#F59E0B", "#FB923C"],
+            borderRadius: 6,
+            barThickness: 32
+          }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: "#0F172A",
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctx) => {
+                  const total = ctx.dataset.data.reduce((a, b) => a + b, 0) || 1;
+                  const pct = ((ctx.parsed.x / total) * 100).toFixed(1);
+                  return ` ${ctx.parsed.x.toLocaleString()} orders (${pct}%)`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: { beginAtZero: true, grid: { color: "#E5E7EB" }, ticks: { precision: 0 } },
+            y: { grid: { display: false }, ticks: { font: { size: 12, weight: "600" }, color: "#111827" } }
+          }
+        }
+      });
+
+      // 3) Donut Chart: Payment Mix & Revenue Risk
+      const ctxPay = document.getElementById("paymentChart").getContext("2d");
+      paymentChart = new Chart(ctxPay, {
+        type: "doughnut",
+        data: {
+          labels: ["UPI", "COD", "Card"],
+          datasets: [{
+            data: [],
+            backgroundColor: ["#2563EB", "#F59E0B", "#16A34A"],
+            borderWidth: 3,
+            borderColor: "#FFFFFF",
+            hoverOffset: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: "66%",
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: { usePointStyle: true, pointStyle: "circle", padding: 16, font: { size: 12, weight: "600" } }
+            },
+            tooltip: {
+              backgroundColor: "#0F172A",
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctx) => {
+                  const total = ctx.dataset.data.reduce((a, b) => a + b, 0) || 1;
+                  const pct = ((ctx.parsed / total) * 100).toFixed(1);
+                  return ` ${ctx.label}: ${formatINR(ctx.parsed)} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 3. RENDER ZONE QUICK-PILLS
+    // =========================================================================
+    function renderZonePills() {
+      const options = ["All Mumbai", ...ZONES];
+      zonePillsContainer.innerHTML = options.map(z => {
+        const active = z === selectedZone;
+        const classes = active
+          ? "bg-[#E23744] text-white border-[#E23744] shadow-sm"
+          : "bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700 hover:text-white";
+        return `<button data-zone="${z}" class="zone-pill px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${classes}">${z}</button>`;
+      }).join("");
+
+      document.querySelectorAll(".zone-pill").forEach(btn => {
+        btn.addEventListener("click", () => {
+          selectedZone = btn.dataset.zone;
+          zoneFilter.value = selectedZone;
+          updateDashboard();
+        });
+      });
+    }
+
+    // =========================================================================
+    // 4. RENDER INTERACTIVE MUMBAI SVG MAP BUBBLES
+    // =========================================================================
+    function renderMapBubbles() {
+      const layer = document.getElementById("mapBubblesLayer");
+      const tooltip = document.getElementById("mapTooltip");
+      layer.innerHTML = "";
+
+      // Filter by currently selected slot (so bubbles reflect time slot volume/risk!)
+      const zoneStats = ZONES.map(zone => {
+        const subset = RECORDS.filter(r => r.zone === zone && (selectedSlot === "All Slots" || r.slot === selectedSlot));
+        const orders = subset.reduce((s, r) => s + r.orders, 0);
+        const cancelled = subset.reduce((s, r) => s + r.cancelled, 0);
+        const lostGmv = subset.reduce((s, r) => s + r.lostGmv, 0);
+        const avgTime = orders > 0 ? subset.reduce((s, r) => s + r.totalTime * r.orders, 0) / orders : 0;
+        const cancelRatePct = orders > 0 ? (cancelled / orders) * 100 : 0;
+        return { zone, orders, cancelled, lostGmv, avgTime, cancelRatePct };
+      });
+
+      const maxOrders = Math.max(...zoneStats.map(z => z.orders), 1);
+
+      zoneStats.forEach(stat => {
+        const coord = ZONE_COORDS[stat.zone];
+        const risk = getRiskInfo(stat.cancelRatePct);
+        const radius = 14 + (stat.orders / maxOrders) * 16; // Proportional 14px - 30px
+        const isActive = selectedZone === stat.zone;
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+
+        // Pulse ring for high-risk or active hub
+        if (risk.label === "High Risk" || isActive) {
+          const pulse = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          pulse.setAttribute("cx", coord.cx);
+          pulse.setAttribute("cy", coord.cy);
+          pulse.setAttribute("r", radius);
+          pulse.setAttribute("fill", risk.color);
+          pulse.setAttribute("opacity", "0.35");
+          pulse.classList.add("pulse-ring");
+          g.appendChild(pulse);
+        }
+
+        // Main Bubble
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", coord.cx);
+        circle.setAttribute("cy", coord.cy);
+        circle.setAttribute("r", radius);
+        circle.setAttribute("fill", risk.color);
+        circle.setAttribute("fill-opacity", isActive ? "0.95" : "0.82");
+        circle.setAttribute("stroke", isActive ? "#0F172A" : "#FFFFFF");
+        circle.setAttribute("stroke-width", isActive ? "3" : "2");
+        circle.classList.add("map-bubble");
+        if (isActive) circle.classList.add("active-zone");
+
+        // Click to toggle filter
+        circle.addEventListener("click", () => {
+          selectedZone = selectedZone === stat.zone ? "All Mumbai" : stat.zone;
+          zoneFilter.value = selectedZone;
+          updateDashboard();
+        });
+
+        // Hover Tooltip
+        circle.addEventListener("mouseenter", () => {
+          document.getElementById("ttZone").textContent = stat.zone;
+          const badge = document.getElementById("ttRiskBadge");
+          badge.textContent = risk.label;
+          badge.className = `text-[10px] font-bold px-1.5 py-0.5 rounded ${risk.badgeBg} ${risk.badgeText}`;
+          document.getElementById("ttOrders").textContent = stat.orders.toLocaleString();
+          document.getElementById("ttCancel").textContent = stat.cancelRatePct.toFixed(1) + "%";
+          document.getElementById("ttTime").textContent = stat.avgTime.toFixed(1) + " min";
+          document.getElementById("ttGmv").textContent = formatINR(stat.lostGmv);
+          tooltip.classList.remove("hidden");
+        });
+
+        circle.addEventListener("mousemove", (e) => {
+          const rect = document.getElementById("mumbaiMap").parentElement.getBoundingClientRect();
+          let x = e.clientX - rect.left + 14;
+          let y = e.clientY - rect.top - 10;
+          if (x + 215 > rect.width) x = e.clientX - rect.left - 220;
+          if (y + 135 > rect.height) y = rect.height - 140;
+          if (y < 6) y = 6;
+          tooltip.style.left = x + "px";
+          tooltip.style.top = y + "px";
+        });
+
+        circle.addEventListener("mouseleave", () => {
+          tooltip.classList.add("hidden");
+        });
+
+        g.appendChild(circle);
+
+        // Inside bubble: short order count
+        const countText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        countText.setAttribute("x", coord.cx);
+        countText.setAttribute("y", coord.cy + 3.5);
+        countText.setAttribute("text-anchor", "middle");
+        countText.setAttribute("fill", "#FFFFFF");
+        countText.setAttribute("font-size", "9.5");
+        countText.setAttribute("font-weight", "800");
+        countText.setAttribute("pointer-events", "none");
+        countText.textContent = stat.orders >= 1000 ? (stat.orders / 1000).toFixed(1) + "k" : stat.orders;
+        g.appendChild(countText);
+
+        // Zone Name Label
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", coord.labelX);
+        label.setAttribute("y", coord.labelY);
+        label.setAttribute("text-anchor", coord.align);
+        label.setAttribute("fill", "#0F172A");
+        label.setAttribute("font-size", "11.5");
+        label.setAttribute("font-weight", isActive ? "800" : "700");
+        label.setAttribute("pointer-events", "none");
+        label.textContent = stat.zone;
+        g.appendChild(label);
+
+        layer.appendChild(g);
+      });
+    }
+
+    // =========================================================================
+    // 5. UPDATE ALL KPIs, CHARTS & MAP ON FILTER CHANGE
+    // =========================================================================
+    function updateDashboard() {
+      const filtered = RECORDS.filter(r =>
+        (selectedZone === "All Mumbai" || r.zone === selectedZone) &&
+        (selectedSlot === "All Slots" || r.slot === selectedSlot)
+      );
+
+      // Totals
+      const totalNetworkOrders = RECORDS.reduce((s, r) => s + r.orders, 0);
+      const orders = filtered.reduce((s, r) => s + r.orders, 0);
+      const cancelled = filtered.reduce((s, r) => s + r.cancelled, 0);
+      const gmv = filtered.reduce((s, r) => s + r.gmv, 0);
+      const lostGmv = filtered.reduce((s, r) => s + r.lostGmv, 0);
+      const cancelRatePct = orders > 0 ? (cancelled / orders) * 100 : 0;
+      const avgTime = orders > 0 ? filtered.reduce((s, r) => s + r.totalTime * r.orders, 0) / orders : 0;
+      const networkShare = ((orders / totalNetworkOrders) * 100).toFixed(1);
+
+      // Update KPI Cards
+      document.getElementById("kpiOrders").textContent = orders.toLocaleString();
+      document.getElementById("kpiOrdersSub").textContent = `${networkShare}% of network`;
+      document.getElementById("kpiCancelRate").textContent = cancelRatePct.toFixed(1) + "%";
+      document.getElementById("kpiAvgTime").innerHTML = `${avgTime.toFixed(1)} <span class="text-lg font-bold">min</span>`;
+      document.getElementById("kpiLostGmv").textContent = formatINR(lostGmv);
+      document.getElementById("kpiCancelledCount").textContent = `${cancelled.toLocaleString()} cancelled orders`;
+      document.getElementById("cancelChartTotal").textContent = `${cancelled.toLocaleString()} Orders`;
+      document.getElementById("slotChartBadge").textContent = selectedZone;
+
+      // Highlight SLA status badge
+      const timeBadge = document.getElementById("kpiAvgTimeBadge");
+      if (avgTime <= 35.0) {
+        timeBadge.className = "text-xs font-semibold text-green-700 bg-green-50 px-2 py-0.5 rounded-full";
+        timeBadge.innerHTML = `<i class="fa-solid fa-check mr-1"></i>Within SLA (35.0 min)`;
+      } else {
+        timeBadge.className = "text-xs font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full";
+        timeBadge.innerHTML = `<i class="fa-solid fa-clock mr-1"></i>SLA: 35.0 min (+${(avgTime - 35.0).toFixed(1)}m)`;
+      }
+
+      // 1) Update Time-Slot Bottleneck Chart (always shows all 5 slots for selected Zone so user can compare!)
+      const prepData = [];
+      const waitData = [];
+      const transitData = [];
+      SLOTS.forEach(slot => {
+        const subset = RECORDS.filter(r => r.slot === slot && (selectedZone === "All Mumbai" || r.zone === selectedZone));
+        const subOrders = subset.reduce((s, r) => s + r.orders, 0) || 1;
+        prepData.push(+(subset.reduce((s, r) => s + r.prep * r.orders, 0) / subOrders).toFixed(1));
+        waitData.push(+(subset.reduce((s, r) => s + r.wait * r.orders, 0) / subOrders).toFixed(1));
+        transitData.push(+(subset.reduce((s, r) => s + r.transit * r.orders, 0) / subOrders).toFixed(1));
+      });
+      bottleneckChart.data.datasets[0].data = prepData;
+      bottleneckChart.data.datasets[1].data = waitData;
+      bottleneckChart.data.datasets[2].data = transitData;
+      bottleneckChart.update();
+
+      // 2) Update Cancellation Reasons Chart
+      const isPeak = selectedSlot.includes("Peak");
+      const r1Share = isPeak ? 0.54 : 0.49; // Long Rider Assign Wait
+      const r2Share = isPeak ? 0.28 : 0.34; // COD / Customer Unavailable
+      const reason1 = Math.round(cancelled * r1Share);
+      const reason2 = Math.round(cancelled * r2Share);
+      const reason3 = Math.max(0, cancelled - reason1 - reason2);
+      cancelReasonsChart.data.datasets[0].data = [reason1, reason2, reason3];
+      cancelReasonsChart.update();
+
+      // 3) Update Payment Mix Donut Chart
+      const upiShare = selectedZone === "Bandra" || selectedZone === "Andheri" ? 0.56 : 0.49;
+      const codShare = selectedZone === "Mira Road" || selectedZone === "Thane" ? 0.32 : 0.26;
+      const upiVal = Math.round(gmv * upiShare);
+      const codVal = Math.round(gmv * codShare);
+      const cardVal = Math.max(0, gmv - upiVal - codVal);
+      paymentChart.data.datasets[0].data = [upiVal, codVal, cardVal];
+      paymentChart.update();
+      document.getElementById("donutTotalGmv").textContent = formatCompactINR(gmv);
+
+      // Update Zone Pills & Map
+      renderZonePills();
+      renderMapBubbles();
+    }
+
+    // Event Listeners
+    zoneFilter.addEventListener("change", (e) => {
+      selectedZone = e.target.value;
+      updateDashboard();
+    });
+
+    slotFilter.addEventListener("change", (e) => {
+      selectedSlot = e.target.value;
+      updateDashboard();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      selectedZone = "All Mumbai";
+      selectedSlot = "All Slots";
+      zoneFilter.value = selectedZone;
+      slotFilter.value = selectedSlot;
+      updateDashboard();
+    });
+
+    // Boot
+    window.addEventListener("DOMContentLoaded", () => {
+      initCharts();
+      updateDashboard();
+    });
+  </script>
+</body>
+</html>
